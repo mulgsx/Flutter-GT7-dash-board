@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // BuildContext に便利なプロパティを追加する拡張メソッド集
 // Extension methods that add utility properties to BuildContext
@@ -7,7 +7,6 @@ extension BuildContextX on BuildContext {
   // 入力欄がキーボードに隠れないよう、SingleChildScrollView の padding に使う
   // Creates bottom padding equal to the keyboard height,
   // so input fields stay visible above the keyboard inside a SingleChildScrollView
-  EdgeInsets get keyboardPadding => EdgeInsets.only(
-    bottom: MediaQuery.of(this).viewInsets.bottom,
-  );
+  EdgeInsets get keyboardPadding =>
+      EdgeInsets.only(bottom: MediaQuery.of(this).viewInsets.bottom);
 }

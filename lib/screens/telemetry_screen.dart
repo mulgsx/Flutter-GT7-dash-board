@@ -1,9 +1,15 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import '../config/app_strings.dart';
 import '../services/gt7_telemetry_service.dart';
-import '../widgets/telemetry_drawer_widget.dart';
+import '../widgets/drawer_menu_button_widget.dart';
+import '../widgets/gauge_card_widget.dart';
+import '../widgets/rev_warning_label_widget.dart';
 import '../widgets/rpm_display_widget.dart';
+import '../widgets/telemetry_drawer_widget.dart';
 import '../widgets/warning_indicator_widget.dart';
 
+/// メイン画面。部品（lib/widgets/）を並べるだけで、表示ロジックは各部品が持つ
+/// Main screen. Only lays out the parts in lib/widgets/; each part owns its own display logic.
 class TelemetryScreen extends StatelessWidget {
   // GT7テレメトリサービスを受け取り、画面全体で共有する
   // Accepts the GT7 telemetry service instance shared across this screen
@@ -20,17 +26,8 @@ class TelemetryScreen extends StatelessWidget {
       // TelemetryDrawer watches its own state internally
       drawer: TelemetryDrawer(service: service),
       appBar: AppBar(
-        title: const Text('GT7 Dashboard'),
-        leading: SafeArea(
-          child: Builder(
-            // Scaffold.of(context) は Scaffold より内側の context が必要なため Builder で包む
-            // Builder provides a context below the Scaffold so Scaffold.of(context) can find it
-            builder: (context) => IconButton(
-              icon: const Icon(Icons.menu),
-              onPressed: () => Scaffold.of(context).openDrawer(),
-            ),
-          ),
-        ),
+        title: const Text(AppStrings.appTitle),
+        leading: const DrawerMenuButton(),
       ),
       body: SafeArea(
         child: Padding(
@@ -38,14 +35,10 @@ class TelemetryScreen extends StatelessWidget {
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              // ゲージを追加するときはここに _buildGaugeCard(...) を並べていく
-              // To add more gauges, append _buildGaugeCard(...) calls here
+              // ゲージを追加するときはここに GaugeCard(child: ...) を並べていく
+              // To add more gauges, append GaugeCard(child: ...) here
               children: [
-                // RPM
-                _buildGaugeCard(
-                  child: RpmDisplay(rpmNotifier: service.rpmNotifier),
-                ),
-                // warning indicator
+                GaugeCard(child: RpmDisplay(rpmNotifier: service.rpmNotifier)),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: WarningIndicator(
@@ -54,27 +47,14 @@ class TelemetryScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-
-                // revWarningRpm
-                ValueListenableBuilder<int>(
-                  valueListenable: service.revWarningRpmNotifier,
-                  builder: (context, revWarningRpm, _) =>
-                      Text('Rev Warning RPM: $revWarningRpm'),
+                RevWarningLabel(
+                  revWarningRpmNotifier: service.revWarningRpmNotifier,
                 ),
               ],
             ),
           ),
         ),
       ),
-    );
-  }
-
-  // ゲージを共通のカードレイアウトで包むヘルパー
-  // Wraps a gauge widget in a shared card layout
-  Widget _buildGaugeCard({required Widget child}) {
-    return Card(
-      elevation: 2,
-      child: Padding(padding: const EdgeInsets.all(16.0), child: child),
     );
   }
 }

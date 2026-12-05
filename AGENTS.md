@@ -146,6 +146,6 @@ Avoiding a singleton makes it easier to support multiple connections or re-creat
 | 症状 / Symptom | 原因 / Cause |
 |---|---|
 | 受信中なのに値が変わらない / Values don't update despite receiving packets | `_handlePacket` が IP フィルタで弾いている。受信元 IP と `_targetIp` を確認 / IP filter is dropping packets — verify source IP matches `_targetIp` |
-| 停止後も ERROR が残る / ERROR message persists after stop | `stopListening` は `statusNotifier` が `ERROR` で始まる場合は上書きしない仕様 / `stopListening` intentionally does not overwrite an ERROR status |
+| 停止後も ERROR が残る / ERROR message persists after stop | `stopListening` は `statusTypeNotifier` が `StatusType.error` の場合はステータスを上書きしない仕様 / `stopListening` intentionally does not overwrite an error status (checked via `statusTypeNotifier`) |
 | マジックナンバーチェックが常に失敗 / Magic number check always fails | IV の XOR 定数またはバイト順が違う / Wrong XOR constant or byte order — verify `DEADBEAF` and `iv2_LE + iv1_LE` ordering |
 | ギア値がおかしい / Gear value is wrong | 現在ギアは下位 4 ビット `& 0x0F`、推奨ギアは上位 4 ビット `>> 4` で別フィールド / Current gear is lower 4 bits `& 0x0F`; suggested gear is upper 4 bits `>> 4` |
