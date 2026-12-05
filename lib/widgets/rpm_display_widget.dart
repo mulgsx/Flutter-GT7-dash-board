@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import '../config/app_strings.dart';
 
+/// エンジン回転数を大きな文字で表示する / Shows engine RPM in large text
 class RpmDisplay extends StatelessWidget {
   final ValueNotifier<double> rpmNotifier;
 
@@ -10,7 +12,7 @@ class RpmDisplay extends StatelessWidget {
     return ValueListenableBuilder<double>(
       valueListenable: rpmNotifier,
       builder: (_, rpm, __) => Text(
-        '${rpm.toStringAsFixed(0)} RPM',
+        AppStrings.rpm(rpm),
         style: const TextStyle(fontSize: 36, fontWeight: FontWeight.bold),
       ),
     );

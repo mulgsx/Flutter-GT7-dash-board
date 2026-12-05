@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import '../../config/app_strings.dart';
 
 /// IPアドレスやRPM等、単一の値をキーボード入力させるための共通ダイアログ
 /// Shared dialog for entering a single value (e.g. IP address, RPM) via keyboard
@@ -67,12 +68,15 @@ class _InputValueDialogState extends State<InputValueDialog> {
     _originalText = widget.controller.text;
   }
 
+  // Cancel で閉じる / Close via Cancel
   void _cancel() {
     // 編集内容を破棄して元の値に戻す / Discard edits and restore the original value
     widget.controller.text = _originalText;
     Navigator.of(context).pop();
   }
 
+  // OK / Enter で確定する。値はすでに controller に入っているので、通知して閉じるだけ
+  // Confirm via OK / Enter. The value is already in the controller, so just notify and close
   void _confirm() {
     widget.onSubmitted?.call(widget.controller.text);
     Navigator.of(context).pop();
@@ -98,7 +102,7 @@ class _InputValueDialogState extends State<InputValueDialog> {
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 onPressed: _cancel,
-                child: const Text('Cancel'),
+                child: const Text(AppStrings.cancel),
               ),
               TextButton(
                 style: TextButton.styleFrom(
@@ -107,7 +111,7 @@ class _InputValueDialogState extends State<InputValueDialog> {
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 onPressed: _confirm,
-                child: const Text('OK'),
+                child: const Text(AppStrings.ok),
               ),
             ],
           ),

@@ -1,18 +1,22 @@
 import 'package:pointycastle/api.dart';
 import 'package:pointycastle/stream/salsa20.dart';
 import 'package:flutter/foundation.dart';
+import '../config/log_messages.dart';
 
 const int gt7MagicNumber =
     0x47375330; // ASCII "GT70" — 復号成功の証明 / Proves successful decryption
 const int _deadbeaf =
     0xDEADBEAF; // IV導出用XOR定数（BEEF ではなく BEAF）/ XOR constant for IV (BEAF not BEEF)
 
-const int rpmOffset = 0x3C;
-const int speedOffset = 0x4C;
-const int gearOffset = 0x90;
-const int throttleOffset = 0x91;
-const int brakeOffset = 0x92;
-const int lastLapOffset = 0x7C;
+// 復号後のパケット内での各値の位置（バイト）。詳細は docs/packet_structure.md
+// Byte offsets of each field in the decrypted packet. See docs/packet_structure.md
+const int rpmOffset = 0x3C; // float32 — エンジン回転数 / engine RPM
+const int speedOffset = 0x4C; // float32, m/s — 車速 / car speed
+const int gearOffset =
+    0x90; // uint8 — 下位4bit=現在ギア、上位4bit=推奨ギア / lower=current, upper=suggested
+const int throttleOffset = 0x91; // uint8, 0〜255 — アクセル / throttle
+const int brakeOffset = 0x92; // uint8, 0〜255 — ブレーキ / brake
+const int lastLapOffset = 0x7C; // int32, ms — 前周のラップタイム / last lap time
 const int revWarningOffset = 0x88; // uint16, rpm — レブ警告開始RPM
 const int carIdOffset = 0x124; // int32 — 保存キーとしてのみ使用する車両ID
 
@@ -21,10 +25,17 @@ final Uint8List gt7KeyBytes = Uint8List.fromList(
   'Simulator Interface Packet GT7 ver 0.0'.codeUnits,
 ).sublist(0, 32);
 
+/// GT7 から届いた暗号化パケットを復号する / Decrypts encrypted packets sent by GT7
 class GT7Decoder {
+  // Salsa20 で復号し、マジックナンバーで成功を確認する
+  // 失敗時は例外を投げず空の Uint8List を返す。呼び出し側は必ず isEmpty を確認すること
+  // Decrypts with Salsa20 and verifies success via the magic number.
+  // Never throws: returns an empty Uint8List on failure — callers must check isEmpty.
   static Uint8List decodeSalsa20(Uint8List encryptedData) {
+    // IV が 64〜68 バイト目にあるため、それより短いものは復号できない
+    // The IV lives at bytes 64–68, so anything shorter can't be decrypted
     if (encryptedData.length < 68) {
-      debugPrint('[ERROR] Packet length too short: ${encryptedData.length}');
+      debugPrint(LogMessages.packetTooShort(encryptedData.length));
       return Uint8List(0);
     }
 
@@ -43,6 +54,7 @@ class GT7Decoder {
       ivBuffer.setUint32(0, iv2, Endian.little);
       ivBuffer.setUint32(4, iv1, Endian.little);
 
+      // 固定キー + パケットごとの IV で復号する / Decrypt with the fixed key and the per-packet IV
       final cipher = Salsa20Engine();
       final keyParam = KeyParameter(gt7KeyBytes);
       final params = ParametersWithIV(keyParam, iv);
@@ -51,21 +63,23 @@ class GT7Decoder {
       cipher.init(false, params);
       cipher.processBytes(encryptedData, 0, encryptedData.length, decrypted, 0);
 
+      // 先頭 4 バイトが "GT70" なら復号成功。違えばキーか IV が誤っている
+      // The first 4 bytes read "GT70" on success; otherwise the key or IV is wrong
       final magic = ByteData.view(decrypted.buffer).getUint32(0, Endian.little);
       if (magic != gt7MagicNumber) {
-        debugPrint(
-          '[ERROR] Magic number check failed. Found: ${magic.toRadixString(16).padLeft(8, '0')}, Expected: ${gt7MagicNumber.toRadixString(16)}',
-        );
+        debugPrint(LogMessages.magicMismatch(magic, gt7MagicNumber));
         return Uint8List(0);
       }
 
       return decrypted;
     } catch (e) {
-      debugPrint('[ERROR] Decryption error: $e');
+      debugPrint(LogMessages.decryptFailed(e));
       return Uint8List(0);
     }
   }
 
+  // 指定位置の float32 を読む。データが足りなければ 0.0（現在は未使用）
+  // Reads a float32 at the offset; returns 0.0 if the data is too short (currently unused)
   static double getFloat(Uint8List decoded, int offset) {
     return (decoded.length >= offset + 4)
         ? ByteData.sublistView(decoded).getFloat32(offset, Endian.little)
@@ -73,13 +87,18 @@ class GT7Decoder {
   }
 }
 
+/// 復号済みパケット 1 件分の値 / Values decoded from one decrypted packet
+///
+/// 新しい値を使うときは、オフセット定数を足してここにフィールドを追加する
+/// To use a new field, add an offset constant above and a field here
 class GT7Packet {
-  final double speedKmh;
-  final double engineRPM;
-  final int gear;
-  final double gas;
-  final double brake;
-  final int lapTime;
+  final double speedKmh; // 車速 km/h / speed in km/h
+  final double engineRPM; // エンジン回転数 / engine RPM
+  final int gear; // 現在ギア（0=ニュートラル/リバース）/ current gear (0 = neutral/reverse)
+  final double gas; // アクセル 0.0〜1.0 / throttle 0.0–1.0
+  final double brake; // ブレーキ 0.0〜1.0 / brake 0.0–1.0
+  final int
+  lapTime; // 前周のラップタイム ms、-1 = 未取得 / last lap in ms, -1 if unavailable
   final int revWarningRpm; // -1 = パケット不足で未取得 / -1 when the packet was too short
   final int
   carId; // -1 = 同上（未確定の車） / -1 when unknown (no reliable car identity yet)
@@ -95,6 +114,8 @@ class GT7Packet {
     required this.carId,
   });
 
+  // 復号済みバイト列から各値を読み取る。パケットが短くて読めない値は 0 か -1 になる
+  // Reads each field from the decrypted bytes; fields beyond the packet length become 0 or -1
   factory GT7Packet.fromBytes(Uint8List bytes) {
     final data = ByteData.sublistView(bytes);
     final speedMs = data.getFloat32(speedOffset, Endian.little);

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Rev Warning RPM を超えている間だけ赤く点滅する警告インジケーター
 /// 普段（未到達時）は非活性色のまま / Blinks red only while RPM is at/above the rev warning
@@ -35,6 +35,8 @@ class _WarningIndicatorState extends State<WarningIndicator>
     widget.revWarningRpmNotifier.addListener(_onValueChange);
   }
 
+  // RPM か Rev Warning 値が変わるたびに呼ばれ、警告状態が切り替わったときだけ再描画する
+  // Called when RPM or the threshold changes; rebuilds only when the warning state flips
   void _onValueChange() {
     final revWarningRpm = widget.revWarningRpmNotifier.value;
     // 未設定（0以下）の間は警告扱いにしない / Never warn while no threshold (<= 0) has been set

@@ -1,9 +1,11 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'screens/telemetry_screen.dart';
 import 'services/gt7_telemetry_service.dart';
 
+// アプリの入口。画面設定（全画面・スリープ無効・横向き固定）をしてから起動する
+// App entry point: configures the display (fullscreen, no sleep, landscape) before launching
 void main() {
   // runApp() より前に SystemChrome を使うため先にバインディングを初期化する
   // Must be called before SystemChrome since runApp() hasn't initialized the binding yet
@@ -34,6 +36,8 @@ void main() {
   });
 }
 
+/// アプリ全体のルート。MaterialApp を作り、最初の画面を指定する
+/// Root of the app: builds the MaterialApp and sets the first screen
 class GT7DashboardApp extends StatelessWidget {
   const GT7DashboardApp({super.key});
 
@@ -46,6 +50,10 @@ class GT7DashboardApp extends StatelessWidget {
   }
 }
 
+/// GT7TelemetryService の生成と破棄を担当する画面
+/// シングルトンにせず、この画面の寿命に合わせて作る（AGENTS.md「設計の意図」参照）
+/// Owns the lifecycle of GT7TelemetryService.
+/// Not a singleton — it lives as long as this screen (see "Design Decisions" in AGENTS.md)
 class TelemetryAppScreen extends StatefulWidget {
   const TelemetryAppScreen({super.key});
 
@@ -60,6 +68,7 @@ class _TelemetryAppScreenState extends State<TelemetryAppScreen> {
   void initState() {
     super.initState();
     service = GT7TelemetryService();
+    // 前回の IP を入力欄に復元する（受信はまだ始めない）/ Restore the last IP into the field (doesn't start receiving)
     service.loadSavedIp();
   }
 
