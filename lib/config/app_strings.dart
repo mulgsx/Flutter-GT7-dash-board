@@ -6,7 +6,7 @@ class AppStrings {
   AppStrings._();
 
   // ---- 共通 / Common ----
-  static const String appTitle = 'GT7 Dashboard';
+  static const String appTitle = 'GT7 Drift Angle';
   static const String ok = 'OK';
   static const String cancel = 'Cancel';
   static const String menu = 'Menu';
@@ -14,18 +14,27 @@ class AppStrings {
   // ---- 入力欄 / Input fields ----
   static const String ipLabel = 'PS5 IP Address';
   static const String ipHint = 'ex: 192.168.0.50';
-  static const String revWarningLabel = 'Rev Warning RPM';
-  static const String revWarningHint = 'ex: 6800';
-  static const String revWarningDisabledHint = 'Connect to GT7 first';
 
   // ---- ボタン / Buttons ----
   static const String startReceiving = 'Start Receiving';
   static const String stopReceiving = 'Stop Receiving';
 
   // ---- 単位付き表示 / Values with units ----
-  static String rpm(double rpm) => '${rpm.toStringAsFixed(0)} RPM';
+  static const String driftLabel = 'DRIFT ANGLE';
+  // 低速などで角度が出ないとき / Shown when no angle is available (e.g. too slow)
+  static const String driftNoValue = '--';
+  static const String driftLeftShort = 'L';
+  static const String driftRightShort = 'R';
+  // 右がプラス。左右を L / R で付けて、数字自体は常にプラスで見せる（0.0 のときは付けない）
+  // Positive = right. Prefix L / R and always show a positive number (no prefix at 0.0)
+  static String driftAngle(double degrees) {
+    final text = '${degrees.abs().toStringAsFixed(1)}°';
+    if (text == '0.0°') return text;
+    return '${degrees > 0 ? driftRightShort : driftLeftShort} $text';
+  }
+
+  static String speed(double kmh) => '${kmh.toStringAsFixed(0)} km/h';
   static String hz(double rate) => '${rate.toStringAsFixed(1)} Hz';
-  static String revWarningValue(int rpm) => '$revWarningLabel: $rpm';
   static String status(String status) => 'Status: $status';
 
   // ---- 接続ステータス / Connection status ----

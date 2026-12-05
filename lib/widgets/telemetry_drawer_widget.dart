@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../extensions/build_context_extensions.dart';
 import '../services/gt7_telemetry_service.dart';
 import 'drawer/connection_status_text_widget.dart';
@@ -6,7 +7,6 @@ import 'drawer/drawer_title_widget.dart';
 import 'drawer/ip_address_field_widget.dart';
 import 'drawer/listen_toggle_button_widget.dart';
 import 'drawer/packet_rate_indicator_widget.dart';
-import 'drawer/rev_warning_field_widget.dart';
 
 /// 接続設定用の Drawer。部品（drawer/）を並べるだけで、各部品が自分で service を監視する
 /// Connection settings drawer. Only lays out the parts in drawer/; each part watches the service itself.
@@ -35,8 +35,6 @@ class TelemetryDrawer extends StatelessWidget {
                 children: [
                   const DrawerTitle(),
                   IpAddressField(service: service),
-                  const SizedBox(height: 12),
-                  RevWarningField(service: service),
                   const SizedBox(height: 12),
                   ListenToggleButton(service: service),
                   const SizedBox(height: 12),

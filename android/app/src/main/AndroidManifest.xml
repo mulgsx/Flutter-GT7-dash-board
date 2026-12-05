@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- PS5 から UDP でテレメトリを受け取るために必要。debug 用 manifest にしか無いと release ビルドで受信できない
+         Required to receive telemetry from the PS5 over UDP. If only the debug manifest has it, release builds can't receive -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="gt7_dashboard_flutter"
+        android:label="GT7 Drift Angle"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

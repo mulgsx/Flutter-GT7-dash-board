@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 /// debugPrint 用のログ文字列 / Log strings for debugPrint.
 ///
 /// 画面表示用の文字列は AppStrings にある。
@@ -36,16 +38,28 @@ class LogMessages {
       '[DEBUG] Received packet from wrong IP: $received (Expected: $expected)';
   static String packetSize(int size) => '[DEBUG] Packet size: $size';
   static const String decryptedEmpty = '[DEBUG] Decrypted data is empty.';
-  static String carId(int id) => '[DEBUG] Car ID: $id';
   static String heartbeatFailed(Object e) => '[ERROR] Heartbeat failed: $e';
 
-  // ---- Rev Warning 保存 / Rev warning persistence ----
-  static String revWarningLoadFailed(Object e) =>
-      '[ERROR] Failed to load rev warning from SharedPreferences: $e';
-  static const String revWarningNotPersisted =
-      '[LOG] Rev warning override set before car_id known; not persisted yet.';
-  static String revWarningSaved(int? carId, int? rpm) =>
-      '[LOG] Saved rev warning override for car $carId: $rpm';
-  static String revWarningSaveFailed(Object e) =>
-      '[ERROR] Failed to save rev warning to SharedPreferences: $e';
+  // ---- ドリフト角の調査用 / Drift angle investigation ----
+  // |v| が車速とほぼ同じなら速度の読み方は正しい。|q| が 1 付近ならクォータニオンとして読めている
+  // If |v| ≈ speed, velocity is read correctly; if |q| ≈ 1, the rotation reads as a unit quaternion
+  static String driftDebug({
+    required double speedMs,
+    required double vx,
+    required double vy,
+    required double vz,
+    required double qx,
+    required double qy,
+    required double qz,
+    required double qw,
+    required double? angle,
+  }) {
+    String f(double v) => v.toStringAsFixed(3);
+    final vNorm = math.sqrt(vx * vx + vy * vy + vz * vz);
+    final qNorm = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
+    return '[DRIFT] speed=${f(speedMs)}m/s |v|=${f(vNorm)} '
+        'v=(${f(vx)}, ${f(vy)}, ${f(vz)}) '
+        'q=(${f(qx)}, ${f(qy)}, ${f(qz)}, ${f(qw)}) |q|=${f(qNorm)} '
+        'angle=${angle?.toStringAsFixed(1) ?? '--'}';
+  }
 }

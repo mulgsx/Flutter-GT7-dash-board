@@ -132,17 +132,22 @@ void main() {
   });
 
   group('GT7Packet.fromBytes short-packet handling', () {
-    test('returns -1 for revWarningRpm and carId when the packet is too short', () {
-      // revWarningOffset(0x88)+2 = 138 未満 → 両方とも -1 になる
-      // Shorter than revWarningOffset+2 (138) → both fields default to -1
-      final tooShort = Uint8List(100);
-      ByteData.sublistView(tooShort).setUint32(0, gt7MagicNumber, Endian.little);
+    test(
+      'returns -1 for revWarningRpm and carId when the packet is too short',
+      () {
+        // revWarningOffset(0x88)+2 = 138 未満 → 両方とも -1 になる
+        // Shorter than revWarningOffset+2 (138) → both fields default to -1
+        final tooShort = Uint8List(100);
+        ByteData.sublistView(
+          tooShort,
+        ).setUint32(0, gt7MagicNumber, Endian.little);
 
-      final packet = GT7Packet.fromBytes(tooShort);
+        final packet = GT7Packet.fromBytes(tooShort);
 
-      expect(packet.revWarningRpm, -1);
-      expect(packet.carId, -1);
-    });
+        expect(packet.revWarningRpm, -1);
+        expect(packet.carId, -1);
+      },
+    );
 
     test(
       'decodes revWarningRpm but returns -1 for carId when only carId is out of range',

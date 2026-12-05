@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import '../../config/app_strings.dart';
 
 /// IPアドレスやRPM等、単一の値をキーボード入力させるための共通ダイアログ

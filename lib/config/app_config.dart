@@ -1,12 +1,12 @@
 const int receivePort = 33740;
 const int sendPort = 33739;
 const String defaultIp = '192.168.0.0';
-const String prefIpKey = 'gt7_ps5_ip';
+const String prefIpKey = 'gt7_drift_ps5_ip';
 
-// car_id ごとに手動設定した rev warning RPM を保存するキーの接頭辞
-// Prefix for the per-car_id manual rev-warning override storage key
-const String prefRevWarningKeyPrefix = 'gt7_rev_warning_';
+// これより遅いとドリフト角を出さない（m/s）。2 m/s ≒ 7 km/h
+// Below this speed no drift angle is reported (m/s). 2 m/s ≈ 7 km/h
+const double driftMinSpeedMs = 2.0;
 
-// 車ごとに異なるキーで保存/読込するためのヘルパー
-// Builds a car_id-scoped SharedPreferences key
-String revWarningPrefKey(int carId) => '$prefRevWarningKeyPrefix$carId';
+// メーターの最大目盛り（度）。これを超える角度は振り切れ表示になる
+// Full-scale value of the meter in degrees; larger angles pin the needle at the end
+const double driftGaugeMaxDeg = 90;

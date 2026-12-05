@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:udp/udp.dart';
+
 import '../config/app_config.dart';
+import '../models/drift_angle_calculator.dart';
 import '../models/gt7_models.dart';
 import '../config/app_strings.dart';
 import '../config/log_messages.dart';
@@ -26,8 +29,12 @@ enum StatusType {
 class GT7TelemetryService {
   // ===== UI に公開する値 / Values exposed to the UI =====
 
-  // エンジン回転数。パケットごと（約 60Hz）に更新 / Engine RPM, updated every packet (~60 Hz)
-  final ValueNotifier<double> rpmNotifier = ValueNotifier(0.0);
+  // ドリフト角（度）。パケットごと（約 60Hz）に更新。低速で計算できないときは null
+  // Drift angle in degrees, updated every packet (~60 Hz); null when too slow to calculate
+  final ValueNotifier<double?> driftAngleNotifier = ValueNotifier(null);
+  // 車速 km/h。ドリフト角が出ない理由（低速）を見せるために表示する
+  // Speed in km/h; shown so it's clear why no drift angle appears at low speed
+  final ValueNotifier<double> speedNotifier = ValueNotifier(0.0);
   // 開始してからの受信パケット総数（200ms ごとに反映）/ Total packets since start (published every 200 ms)
   final ValueNotifier<int> packetCountNotifier = ValueNotifier(0);
   // 直近1秒間に受信したパケット数 = 受信レート（Hz）/ Packets received in the last 1 second = reception rate in Hz
@@ -52,20 +59,6 @@ class GT7TelemetryService {
     text: defaultIp,
   );
 
-  // ===== Rev Warning（シフトアップ警告）/ Rev warning =====
-
-  // 警告を出す回転数。ライブ値か、ユーザーが車ごとに保存した値
-  // RPM at which to warn: either the live value or the user's per-car saved override
-  final ValueNotifier<int> revWarningRpmNotifier = ValueNotifier(0);
-  // Rev Warning 入力欄 / Rev warning input field
-  final TextEditingController revWarningController = TextEditingController();
-  // 入力中かどうかの判定と、フォーカスが外れたときの保存に使う
-  // Used to detect in-progress editing and to save when focus is lost
-  final FocusNode revWarningFocusNode = FocusNode();
-  // car_id が確定するまで（＝GT7未接続の間）は入力欄を非活性にする
-  // Disabled until car_id is known (i.e. before GT7 is connected)
-  final ValueNotifier<bool> revWarningEditableNotifier = ValueNotifier(false);
-
   // ===== 内部状態 / Internal state =====
 
   // ポート 33740 で受信する UDP ソケット。停止中は null / UDP socket bound to port 33740; null while stopped
@@ -78,16 +71,6 @@ class GT7TelemetryService {
   Timer? _heartbeatTimer;
   // 200ms ごとにパケット数と Hz を UI に反映する / Publishes packet count and Hz to the UI every 200 ms
   Timer? _displayUpdateTimer;
-  // 現在受信中の車の car_id。未受信時は null / car_id of the currently connected car; null until known
-  int? _currentCarId;
-  // true の間はライブ値で上書きしない（ユーザーの手動入力を優先） / While true, skip live-telemetry updates
-  bool _revWarningIsOverride = false;
-
-  GT7TelemetryService() {
-    // フォーカスが外れた瞬間に入力を確定・保存する / Commit and persist the value the moment focus is lost
-    revWarningFocusNode.addListener(_onRevWarningFocusChange);
-  }
-
   // 60Hz でインクリメント。UIへの反映は _displayUpdateTimer で200ms に間引く
   // Incremented at 60 Hz; throttled to UI via _displayUpdateTimer at 200 ms
   int _rawPacketCount = 0;
@@ -254,8 +237,8 @@ class GT7TelemetryService {
     // 停止時にタイムスタンプとレートをリセットする / Reset timestamps and rate on stop
     _packetTimestamps.clear();
     packetRateNotifier.value = 0.0;
-    // 未接続状態に戻すため、Rev Warning 欄も非活性にする / Disable the Rev Warning field again, back to "not connected"
-    revWarningEditableNotifier.value = false;
+    // 停止中は角度を出さない / Don't show an angle while stopped
+    driftAngleNotifier.value = null;
 
     // ERROR ステータスは停止時に上書きしない / Preserve ERROR status on stop
     if (statusTypeNotifier.value != StatusType.error) {
@@ -317,112 +300,34 @@ class GT7TelemetryService {
     // Decode fields from the decrypted bytes and push them to the UI.
     // When adding a new gauge, write its Notifier here.
     final packet = GT7Packet.fromBytes(decrypted);
-    rpmNotifier.value = packet.engineRPM;
+    speedNotifier.value = packet.speedKmh;
+    driftAngleNotifier.value = DriftAngleCalculator.calculate(
+      velocityX: packet.velocityX,
+      velocityZ: packet.velocityZ,
+      rotationX: packet.rotationX,
+      rotationY: packet.rotationY,
+      rotationZ: packet.rotationZ,
+      rotationW: packet.rotationW,
+    );
 
-    // car_id が -1 のときは未確定（パケットが短く読めなかった）/ car_id of -1 means unknown (packet too short to read it)
-
-    if (packet.carId != -1) {
-      // 受信中は常に活性化する（stopListening() で非活性に戻す）
-      // Stays enabled while receiving (stopListening() disables it again)
-      revWarningEditableNotifier.value = true;
-    }
-
-    if (packet.carId != -1 && packet.carId != _currentCarId) {
-      // 車が変わった（または初めて確定した）→ その車の保存値を読み込む
-      // Car changed (or became known for the first time) → load that car's saved override
-      _currentCarId = packet.carId;
-      debugPrint(LogMessages.carId(packet.carId));
-      unawaited(_loadRevWarningForCar(packet.carId, packet.revWarningRpm));
-    } else if (!_revWarningIsOverride &&
-        !revWarningFocusNode.hasFocus &&
-        packet.revWarningRpm != -1) {
-      // 上書き中でも入力中でもなければライブ値に追従させる
-      // Track the live value as long as it isn't overridden and the user isn't mid-edit
-      _applyRevWarningValue(packet.revWarningRpm, isOverride: false);
-    }
-  }
-
-  // Rev Warning の値を UI に反映する
-  // isOverride: true = ユーザーが保存した値（以降ライブ値で上書きしない）/ false = GT7 からのライブ値
-  // Applies a rev warning value to the UI.
-  // isOverride: true = user-saved value (live updates stop overwriting it) / false = live value from GT7
-  void _applyRevWarningValue(int value, {required bool isOverride}) {
-    revWarningRpmNotifier.value = value;
-    _revWarningIsOverride = isOverride;
-    // 入力中にコントローラの文字列を書き換えてカーソル位置や入力中の内容を壊さないようにする
-    // Don't clobber in-progress typing/cursor position while the field has focus
-    if (!revWarningFocusNode.hasFocus) {
-      revWarningController.text = value.toString();
-    }
-  }
-
-  // 車が変わった際に呼ばれる：保存済みの上書き値があればそれを、なければライブ値を採用する
-  // Called on car change: prefers the saved override for this car, falls back to the live telemetry value
-  Future<void> _loadRevWarningForCar(int carId, int fallbackLiveValue) async {
-    _revWarningIsOverride = false;
-    if (fallbackLiveValue != -1) {
-      _applyRevWarningValue(fallbackLiveValue, isOverride: false);
-    }
-
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      // await 中に別の車へ切り替わっていたら、この結果は古いので破棄する
-      // Discard this result if the car changed again while awaiting (race guard)
-      if (_currentCarId != carId) return;
-
-      final saved = prefs.getInt(revWarningPrefKey(carId));
-      if (saved != null) {
-        _applyRevWarningValue(saved, isOverride: true);
-      }
-    } catch (e) {
-      debugPrint(LogMessages.revWarningLoadFailed(e));
-    }
-  }
-
-  // revWarningFocusNode のフォーカスが変わるたびに呼ばれる（コンストラクタで登録）
-  // フォーカスが外れた＝入力が終わったとみなし、その時点の値を確定・保存する
-  // フォーカスを得たときは何もしない（入力中はライブ値での上書きも止まる）
-  // Called whenever revWarningFocusNode gains or loses focus (registered in the constructor).
-  // Losing focus means editing is done, so commit and save the current value.
-  // Gaining focus does nothing here (live updates are paused while editing).
-  void _onRevWarningFocusChange() {
-    if (!revWarningFocusNode.hasFocus) {
-      // 保存（SharedPreferences）の完了は待たない。リスナーは同期で返す必要があるため
-      // Don't wait for the save to finish; focus listeners must return synchronously
-      unawaited(commitRevWarningOverride(revWarningController.text));
-    }
-  }
-
-  /// フィールドの内容を手動オーバーライドとして確定・永続化する
-  /// Commits the field's contents as a manual override and persists it
-  /// (呼び出し元: フォーカスロスト時 / TextField.onSubmitted)
-  /// (Callers: on focus loss / TextField.onSubmitted)
-  Future<void> commitRevWarningOverride(String text) async {
-    final parsed = int.tryParse(text.trim());
-    if (parsed == null || parsed <= 0) {
-      // 不正な入力は破棄し、直前の値に戻す / Reject invalid input, revert to the last known value
-      revWarningController.text = revWarningRpmNotifier.value > 0
-          ? revWarningRpmNotifier.value.toString()
-          : '';
-      return;
-    }
-
-    _revWarningIsOverride = true;
-    revWarningRpmNotifier.value = parsed;
-
-    if (_currentCarId == null) {
-      // car_id 未確定の間は保存キーが定まらないためメモリ上のみ有効
-      // Can't persist without a known car_id yet; stays in-memory only until a packet establishes one
-      debugPrint(LogMessages.revWarningNotPersisted);
-      return;
-    }
-
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt(revWarningPrefKey(_currentCarId!), parsed);
-      debugPrint(LogMessages.revWarningSaved(_currentCarId, parsed));
-    } catch (e) {
-      debugPrint(LogMessages.revWarningSaveFailed(e));
+    // ドリフト角が合わない原因を調べるため、生の値を約 0.5 秒（30 パケット）ごとにログに出す。
+    // 毎パケット出すとログが流れて読めないので間引く。調査が終わったら消してよい
+    // Logs raw values every ~0.5 s (30 packets) to investigate the wrong drift angle.
+    // Throttled so the log stays readable; safe to remove once the investigation is done
+    if (_rawPacketCount % 30 == 0) {
+      debugPrint(
+        LogMessages.driftDebug(
+          speedMs: packet.speedKmh / 3.6,
+          vx: packet.velocityX,
+          vy: packet.velocityY,
+          vz: packet.velocityZ,
+          qx: packet.rotationX,
+          qy: packet.rotationY,
+          qz: packet.rotationZ,
+          qw: packet.rotationW,
+          angle: driftAngleNotifier.value,
+        ),
+      );
     }
   }
 
@@ -449,13 +354,14 @@ class GT7TelemetryService {
     }
   }
 
-  // 受信を止め、すべての Notifier・Controller・FocusNode を破棄する
+  // 受信を止め、すべての Notifier・Controller を破棄する
   // TelemetryAppScreen の dispose から呼ばれる。呼んだ後はこの service を使わないこと
-  // Stops receiving and disposes every Notifier, Controller and FocusNode.
+  // Stops receiving and disposes every Notifier and Controller.
   // Called from TelemetryAppScreen.dispose; don't use this service afterwards.
   void dispose() {
     stopListening();
-    rpmNotifier.dispose();
+    driftAngleNotifier.dispose();
+    speedNotifier.dispose();
     packetCountNotifier.dispose();
     packetRateNotifier.dispose();
     statusNotifier.dispose();
@@ -463,10 +369,5 @@ class GT7TelemetryService {
     currentIpNotifier.dispose();
     isListeningNotifier.dispose();
     ipController.dispose();
-    revWarningRpmNotifier.dispose();
-    revWarningFocusNode.removeListener(_onRevWarningFocusChange);
-    revWarningFocusNode.dispose();
-    revWarningController.dispose();
-    revWarningEditableNotifier.dispose();
   }
 }

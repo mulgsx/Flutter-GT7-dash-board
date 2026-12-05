@@ -16,7 +16,11 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.gt7_dashboard_flutter"
+        // ダッシュボードアプリ（com.example.gt7_dashboard_flutter）と同じ端末に別アプリとして入れるため ID を分ける。
+        // namespace は Kotlin のパッケージ名（MainActivity の場所）なので変えなくてよい
+        // A different ID from the dashboard app (com.example.gt7_dashboard_flutter) so both can be installed side by side.
+        // namespace is the Kotlin package (where MainActivity lives), so it can stay as is
+        applicationId = "com.example.gt7_drift_angle"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

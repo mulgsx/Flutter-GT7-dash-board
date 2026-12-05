@@ -1,6 +1,7 @@
 import 'package:pointycastle/api.dart';
 import 'package:pointycastle/stream/salsa20.dart';
 import 'package:flutter/foundation.dart';
+
 import '../config/log_messages.dart';
 
 const int gt7MagicNumber =
@@ -10,6 +11,16 @@ const int _deadbeaf =
 
 // 復号後のパケット内での各値の位置（バイト）。詳細は docs/packet_structure.md
 // Byte offsets of each field in the decrypted packet. See docs/packet_structure.md
+const int velocityXOffset = 0x10; // float32, m/s — ワールド速度 X / world velocity X
+const int velocityYOffset =
+    0x14; // float32, m/s — ワールド速度 Y（上下）/ world velocity Y (vertical)
+const int velocityZOffset = 0x18; // float32, m/s — ワールド速度 Z / world velocity Z
+// 0x1C〜0x28 は車の回転を表す単位クォータニオン。PD の並びは x, y, z（ベクトル部）, w（スカラー部）
+// 0x1C–0x28 is a unit quaternion for the car's rotation, ordered x, y, z (vector) then w (scalar)
+const int rotationXOffset = 0x1C; // float32
+const int rotationYOffset = 0x20; // float32
+const int rotationZOffset = 0x24; // float32
+const int rotationWOffset = 0x28; // float32
 const int rpmOffset = 0x3C; // float32 — エンジン回転数 / engine RPM
 const int speedOffset = 0x4C; // float32, m/s — 車速 / car speed
 const int gearOffset =
@@ -99,6 +110,14 @@ class GT7Packet {
   final double brake; // ブレーキ 0.0〜1.0 / brake 0.0–1.0
   final int
   lapTime; // 前周のラップタイム ms、-1 = 未取得 / last lap in ms, -1 if unavailable
+  final double velocityX; // ワールド速度 X m/s / world velocity X in m/s
+  final double
+  velocityY; // ワールド速度 Y m/s（ログ確認用）/ world velocity Y in m/s (for log checks)
+  final double velocityZ; // ワールド速度 Z m/s / world velocity Z in m/s
+  final double rotationX; // 回転クォータニオン x / rotation quaternion x
+  final double rotationY; // 回転クォータニオン y / rotation quaternion y
+  final double rotationZ; // 回転クォータニオン z / rotation quaternion z
+  final double rotationW; // 回転クォータニオン w / rotation quaternion w
   final int revWarningRpm; // -1 = パケット不足で未取得 / -1 when the packet was too short
   final int
   carId; // -1 = 同上（未確定の車） / -1 when unknown (no reliable car identity yet)
@@ -110,6 +129,13 @@ class GT7Packet {
     required this.gas,
     required this.brake,
     required this.lapTime,
+    required this.velocityX,
+    required this.velocityY,
+    required this.velocityZ,
+    required this.rotationX,
+    required this.rotationY,
+    required this.rotationZ,
+    required this.rotationW,
     required this.revWarningRpm,
     required this.carId,
   });
@@ -147,6 +173,15 @@ class GT7Packet {
           255.0, // 0〜255 → 0.0〜1.0 に正規化 / Normalize 0-255 to 0.0-1.0
       brake: brakeByte / 255.0,
       lapTime: lapTimeMs,
+      // 速度と回転は 0x2C より手前にあり、復号できた時点で必ず読める（復号には 68 バイト以上が必要）
+      // Velocity and rotation sit below 0x2C, so they're always present once decryption succeeds (needs ≥ 68 bytes)
+      velocityX: data.getFloat32(velocityXOffset, Endian.little),
+      velocityY: data.getFloat32(velocityYOffset, Endian.little),
+      velocityZ: data.getFloat32(velocityZOffset, Endian.little),
+      rotationX: data.getFloat32(rotationXOffset, Endian.little),
+      rotationY: data.getFloat32(rotationYOffset, Endian.little),
+      rotationZ: data.getFloat32(rotationZOffset, Endian.little),
+      rotationW: data.getFloat32(rotationWOffset, Endian.little),
       revWarningRpm: revWarningRpm,
       carId: carId,
     );

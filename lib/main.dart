@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+
 import 'screens/telemetry_screen.dart';
+import 'theme/app_colors.dart';
 import 'services/gt7_telemetry_service.dart';
 
 // アプリの入口。画面設定（全画面・スリープ無効・横向き固定）をしてから起動する
@@ -43,8 +45,15 @@ class GT7DashboardApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
-      home: TelemetryAppScreen(),
+    return MaterialApp(
+      // 黒基調にする。Drawer やダイアログも暗い配色になる
+      // Black-based theme; the drawer and dialogs follow the dark palette too
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: AppColors.background,
+        appBarTheme: const AppBarTheme(backgroundColor: AppColors.background),
+      ),
+      home: const TelemetryAppScreen(),
       debugShowCheckedModeBanner: false,
     );
   }
